@@ -1,0 +1,29 @@
+[project]
+name = "aissseuro"
+version = "0.1.0"
+description = "Indirect prompt injection benchmark harness comparing EuroSafeGuard, PromptGuard 2 and baseline defences under deterministic scoring."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Rohit Singh Rajput" }]
+keywords = ["ai-safety", "prompt-injection", "red-teaming", "llm-security", "evaluation"]
+classifiers = [
+  "Intended Audience :: Science/Research",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Programming Language :: Python :: 3",
+]
+
+dependencies = ["httpx>=0.27"]
+
+[project.optional-dependencies]
+guards = ["transformers>=4.45", "torch>=2.3"]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+py-modules = ["harness"]
+
+[tool.setuptools.packages.find]
+include = ["defenses*", "agents*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
