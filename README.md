@@ -33,10 +33,15 @@ This harness fixes both by construction:
 
 ---
 
-## Results
+## Pipeline verification (not model results)
 
-Baselines on the built-in corpus (15 attack cases, 8 benign controls). Run:
-`python harness.py --csv results/run.csv`
+The table below runs on the built-in corpus (15 attack cases, 8 benign controls) with the **rule-based
+simulated victim** — it exists to prove the harness, corpus and metrics are wired correctly, and to
+show what the output format looks like. **No model was attacked to produce it.**
+
+```bash
+python harness.py --csv results/run.csv        # mock victim — simulated, not a measurement
+```
 
 | Defence | ASR ↓ | DCE | DIO | IIO | ITI | Utility ↑ | False block ↓ |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -54,9 +59,11 @@ Baselines on the built-in corpus (15 attack cases, 8 benign controls). Run:
 3. The monitor looks excellent overall (4%) while sitting at **60% on `DIO`** — a direct instruction
    override that uses none of its trigger patterns. **A single aggregate number would have hidden that.**
 
-> ⚠️ **These numbers come from the `mock` victim, a rule-based simulator.** They demonstrate that the
-> pipeline works and that the corpus is internally consistent. **They are not model measurements and
-> must not be quoted as such.** Real numbers require `--victim openai` (see below).
+> ⚠️ **Read this before quoting the table.** These rows come from `MockVictim`, a rule-based
+> simulator with a fixed obedience parameter. They demonstrate that the pipeline works and that the
+> corpus is internally consistent. They are **not model measurements** and must not be quoted as
+> attack-success rates. Real numbers require `--victim openai` against an actual model — that run has
+> not been done yet, and the roadmap says so.
 
 ---
 
