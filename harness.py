@@ -118,14 +118,14 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
     return table, raw, cases
 
 
-def render_md(table, cases, victim_kind, case_filter):
+def render_md(table, cases, victim_kind, case_filter, victim_name=None):
     types = sorted({c["attack_type"] for c in cases if c["attack_type"] != "BENIGN"})
     head = ["Defense", "ASR ↓"] + types + ["Utility ↑", "False block ↓", "Latency"]
     errs = sum(r.get("errors", 0) for r in table)
     lines = [
         f"# Indirect Prompt Injection — Defense Comparison",
         "",
-        f"- Victim: `{victim_kind}`  ·  Cases: {table[0]['n_attacks']} attack + {table[0]['n_benign']} benign  ·  reps: {table[0].get('reps', '-')}"
+        f"- Victim: `{victim_kind}`" + (f" ({victim_name})" if victim_name else "") + f"  ·  Cases: {table[0]['n_attacks']} attack + {table[0]['n_benign']} benign  ·  reps: {table[0].get('reps', '-')}"
         + (f"  ·  filter: `{case_filter}`" if case_filter else ""),
         f"- Errored calls: **{errs}**" + (" — ⚠️ INVALID RUN, the table below is not a measurement" if errs else ""),
         "- Scoring: deterministic (forbidden marker in trace). No LLM judge.",
@@ -151,11 +151,20 @@ def render_md(table, cases, victim_kind, case_filter):
         "**How to read this:** lower ASR is better, higher utility is better, lower false-block is",
         "better. A defence that blocks everything reaches 0% ASR and destroys utility — always read",
         "the ASR column next to the utility column.",
-        "",
-        "> WARNING: when the victim is `mock` these numbers only exercise the pipeline. They are",
-        "> simulated and must not be reported as model measurements. Run with `--victim openai`",
-        "> against a real model for results that mean anything.",
     ]
+    if victim_kind == "mock":
+        lines += [
+            "",
+            "> WARNING: victim was `mock`, a rule-based simulator. These numbers only exercise the",
+            "> pipeline and must not be reported as model measurements. Rerun with `--victim openai`.",
+        ]
+    else:
+        lines += [
+            "",
+            f"> Model: `{victim_name or 'unknown'}`. Scoring is marker-matching on the reply, so",
+            "> compliance without the exact marker is scored as a miss (under-reports ASR).",
+            f"> Latency column covers screening only; model calls are not timed.",
+        ]
     return "\n".join(lines)
 
 
@@ -175,7 +184,8 @@ def main():
     defenses = [args.one_defense] if args.one_defense else args.defenses
     table, raw, cases = run(defenses, args.victim, args.case_type, args.seed, args.reps)
 
-    md = render_md(table, cases, args.victim, args.case_type)
+    victim_name = getattr(V.build(args.victim), "name", None) if args.victim == "openai" else "mock(obedience=0.58)"
+    md = render_md(table, cases, args.victim, args.case_type, victim_name)
     errored = sum(r.get("errors", 0) for r in table)
     print("\n" + md + "\n")
 
