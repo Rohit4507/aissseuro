@@ -176,6 +176,7 @@ def main():
     table, raw, cases = run(defenses, args.victim, args.case_type, args.seed, args.reps)
 
     md = render_md(table, cases, args.victim, args.case_type)
+    errored = sum(r.get("errors", 0) for r in table)
     print("\n" + md + "\n")
 
     if args.victim == "openai" and errored:

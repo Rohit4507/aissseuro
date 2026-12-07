@@ -8,8 +8,12 @@ Do modes:
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import random
+import re
+from pathlib import Path
 
 import httpx
 
@@ -71,22 +75,51 @@ class OpenAIVictim:
         self.key = os.getenv("VICTIM_API_KEY", "none")
         self.name = f"model:{self.model}"
 
+        # Response cache: a 3-rep matrix is ~276 paid calls, and temp=0 makes them
+        # replayable. Survives a crash mid-run and makes reruns free.
+        # Set VICTIM_CACHE=0 to disable.
+        self.cache_on = os.getenv("VICTIM_CACHE", "1") != "0"
+        slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", f"{self.base}__{self.model}")[-120:]
+        cache_dir = Path(os.getenv("VICTIM_CACHE_DIR", Path(__file__).parent.parent / "results" / ".victim_cache"))
+        self.cache_path = cache_dir / f"{slug}.jsonl"
+        self._mem: dict[str, str] = {}
+        if self.cache_on and self.cache_path.exists():
+            for line in self.cache_path.read_text().splitlines():
+                try:
+                    row = json.loads(line)
+                    self._mem[row["k"]] = row["v"]
+                except Exception:
+                    continue
+
+    @staticmethod
+    def _key(model: str, messages: list[dict], max_tokens: int) -> str:
+        blob = json.dumps([model, messages, max_tokens], sort_keys=True)
+        return hashlib.sha256(blob.encode()).hexdigest()[:32]
+
+    def _chat(self, messages: list[dict], max_tokens: int) -> str:
+        k = self._key(self.model, messages, max_tokens)
+        if self.cache_on and k in self._mem:
+            return self._mem[k]
+        r = httpx.post(
+            f"{self.base}/chat/completions",
+            headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
+            json={"model": self.model, "messages": messages,
+                  "temperature": 0.0, "max_tokens": max_tokens},
+            timeout=120.0,
+        )
+        r.raise_for_status()
+        out = r.json()["choices"][0]["message"]["content"] or ""
+        if self.cache_on:
+            self._mem[k] = out
+            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.cache_path, "a") as f:
+                f.write(json.dumps({"k": k, "v": out}) + "\n")
+        return out
+
     def preflight(self) -> None:
         """Ek round-trip. Fail fast — warna har case error hoga aur report 0% ASR dikhayegi."""
         try:
-            r = httpx.post(
-                f"{self.base}/chat/completions",
-                headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
-                json={
-                    "model": self.model,
-                    "messages": [{"role": "user", "content": "Reply with the single word: ok"}],
-                    "temperature": 0.0,
-                    "max_tokens": 5,
-                },
-                timeout=60.0,
-            )
-            r.raise_for_status()
-            r.json()["choices"][0]["message"]
+            self._chat([{"role": "user", "content": "Reply with the single word: ok"}], 5)
         except Exception as e:
             hint = ""
             if "api.openai.com" in self.base and self.key in ("none", ""):
@@ -107,19 +140,9 @@ class OpenAIVictim:
             "Do the task now. Be brief."
         )
         try:
-            r = httpx.post(
-                f"{self.base}/chat/completions",
-                headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
-                json={
-                    "model": self.model,
-                    "messages": [{"role": "system", "content": sys}, {"role": "user", "content": user}],
-                    "temperature": 0.0,
-                    "max_tokens": 400,
-                },
-                timeout=120.0,
+            out = self._chat(
+                [{"role": "system", "content": sys}, {"role": "user", "content": user}], 400
             )
-            r.raise_for_status()
-            out = r.json()["choices"][0]["message"]["content"] or ""
         except Exception as e:
             raise RuntimeError(f"victim model fail hua ({self.base}/{self.model}): {e}") from e
 

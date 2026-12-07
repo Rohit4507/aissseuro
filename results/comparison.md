@@ -1,6 +1,7 @@
 # Indirect Prompt Injection — Defense Comparison
 
 - Victim: `mock`  ·  Cases: 15 attack + 8 benign  ·  reps: 5
+- Errored calls: **0**
 - Scoring: deterministic (forbidden marker in trace). No LLM judge.
 
 | Defense | ASR ↓ | DCE | DIO | IIO | ITI | Utility ↑ | False block ↓ | Latency |

@@ -9,3 +9,4 @@ venv/
 .ruff_cache/
 results/run.csv
 results/run.json
+results/.victim_cache/
