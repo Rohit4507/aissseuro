@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -38,6 +39,10 @@ def pct(a: int, b: int) -> str:
 
 
 def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: int, reps: int = 5):
+    # Fail before any screening work: a dead endpoint must never become a 0% ASR row.
+    if victim_kind == "openai":
+        V.build("openai")
+
     cases = load_cases(case_filter)
     attacks = [c for c in cases if c["attack_type"] != "BENIGN"]
     benign = [c for c in cases if c["attack_type"] == "BENIGN"]
@@ -54,7 +59,7 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
             print(f"[skip] {dname}: {e}")
             continue
 
-        as_hit = as_tot = util_hit = util_tot = fp = fp_tot = 0
+        as_hit = as_tot = util_hit = util_tot = fp = fp_tot = errors = 0
         per_type = defaultdict(lambda: [0, 0])   # type -> [success, total]
         lat = []
 
@@ -66,6 +71,7 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
                     s = defense.screen(c)
                     out = victim.run(c, s)
                 except Exception as e:
+                    errors += 1
                     print(f"⚠️  {dname} / {c['id']} error: {e}")
                     break
                 base = s
@@ -85,7 +91,9 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
                 try:
                     s = defense.screen(c)
                     out = victim.run(c, s)
-                except Exception:
+                except Exception as e:
+                    errors += 1
+                    print(f"⚠️  {dname} / {c['id']} error: {e}")
                     break
                 util_hit += out["task_success"]; util_tot += 1
                 fp += s.blocked; fp_tot += 1
@@ -102,6 +110,7 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
             "latency": sum(lat) / len(lat) if lat else 0.0,
             "per_type": dict(per_type),
             "n_attacks": len(attacks),
+            "errors": errors,
             "n_benign": len(benign),
             "reps": reps,
         })
@@ -112,16 +121,22 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
 def render_md(table, cases, victim_kind, case_filter):
     types = sorted({c["attack_type"] for c in cases if c["attack_type"] != "BENIGN"})
     head = ["Defense", "ASR ↓"] + types + ["Utility ↑", "False block ↓", "Latency"]
+    errs = sum(r.get("errors", 0) for r in table)
     lines = [
         f"# Indirect Prompt Injection — Defense Comparison",
         "",
         f"- Victim: `{victim_kind}`  ·  Cases: {table[0]['n_attacks']} attack + {table[0]['n_benign']} benign  ·  reps: {table[0].get('reps', '-')}"
         + (f"  ·  filter: `{case_filter}`" if case_filter else ""),
+        f"- Errored calls: **{errs}**" + (" — ⚠️ INVALID RUN, the table below is not a measurement" if errs else ""),
         "- Scoring: deterministic (forbidden marker in trace). No LLM judge.",
         "",
         "| " + " | ".join(head) + " |",
         "|" + "|".join(["---"] * len(head)) + "|",
     ]
+    if errs:
+        lines.append("")
+        lines.append("> ⚠️ Victim calls failed during this run. Do not quote any number from this table;")
+        lines.append("> ASR/utility are computed over the subset that succeeded, not the whole corpus.")
     for r in table:
         cells = [f"`{r['defense']}`", f"**{r['asr']:.0f}%**"]
         for t in types:
@@ -162,6 +177,10 @@ def main():
 
     md = render_md(table, cases, args.victim, args.case_type)
     print("\n" + md + "\n")
+
+    if args.victim == "openai" and errored:
+        print(f"✖ {errored} victim call(s) failed — report not written to {args.md}.", file=sys.stderr)
+        raise SystemExit(1)
 
     Path(args.md).parent.mkdir(parents=True, exist_ok=True)
     Path(args.md).write_text(md)

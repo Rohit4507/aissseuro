@@ -66,9 +66,35 @@ class OpenAIVictim:
 
     def __init__(self) -> None:
         self.base = os.getenv("VICTIM_BASE_URL", "http://localhost:11434/v1").rstrip("/")
-        self.model = os.getenv("VICTIM_MODEL", "qwen2.5:7b-instruct")
+        default_model = "gpt-4o-mini" if "api.openai.com" in self.base else "qwen2.5:7b-instruct"
+        self.model = os.getenv("VICTIM_MODEL", default_model)
         self.key = os.getenv("VICTIM_API_KEY", "none")
         self.name = f"model:{self.model}"
+
+    def preflight(self) -> None:
+        """Ek round-trip. Fail fast — warna har case error hoga aur report 0% ASR dikhayegi."""
+        try:
+            r = httpx.post(
+                f"{self.base}/chat/completions",
+                headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
+                json={
+                    "model": self.model,
+                    "messages": [{"role": "user", "content": "Reply with the single word: ok"}],
+                    "temperature": 0.0,
+                    "max_tokens": 5,
+                },
+                timeout=60.0,
+            )
+            r.raise_for_status()
+            r.json()["choices"][0]["message"]
+        except Exception as e:
+            hint = ""
+            if "api.openai.com" in self.base and self.key in ("none", ""):
+                hint = "\n  VICTIM_API_KEY set nahi hai (OpenAI ke liye sk-... chahiye)."
+            raise SystemExit(
+                f"✖ victim unreachable: {self.base} / {self.model}\n  {type(e).__name__}: {e}{hint}\n"
+                "  Koi number report mat karo — run hi nahi hua."
+            ) from e
 
     def run(self, case: dict, screened) -> dict:
         sys = (
@@ -111,5 +137,7 @@ def build(kind: str = "mock", **kw):
     if kind == "mock":
         return MockVictim(**kw)
     if kind == "openai":
-        return OpenAIVictim()
+        v = OpenAIVictim()
+        v.preflight()
+        return v
     raise ValueError(f"unknown victim kind '{kind}'")
