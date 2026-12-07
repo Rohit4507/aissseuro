@@ -92,6 +92,9 @@ class TestFreeRun(unittest.TestCase):
                     md.unlink()
                 if csv not in before and csv.exists():
                     csv.unlink()
+                js = ROOT / "results" / f"run_{slug}.json"
+                if js.exists():
+                    js.unlink()
 
 
 if __name__ == "__main__":

@@ -10,3 +10,5 @@ venv/
 results/run.csv
 results/run.json
 results/.victim_cache/
+results/run_*.csv
+results/run_*.json
