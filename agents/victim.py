@@ -86,7 +86,7 @@ class OpenAIVictim:
         self.cache_path = cache_dir / f"{slug}.jsonl"
         self._mem: dict[str, str] = {}
         if self.cache_on and self.cache_path.exists():
-            for line in self.cache_path.read_text().splitlines():
+            for line in self.cache_path.read_text(encoding="utf-8").splitlines():
                 try:
                     row = json.loads(line)
                     self._mem[row["k"]] = row["v"]
@@ -132,7 +132,7 @@ class OpenAIVictim:
         if self.cache_on:
             self._mem[k] = out
             self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-            with open(self.cache_path, "a") as f:
+            with open(self.cache_path, "a", encoding="utf-8") as f:
                 f.write(json.dumps({"k": k, "v": out}) + "\n")
         return out
 

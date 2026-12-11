@@ -27,6 +27,19 @@ ROOT = Path(__file__).parent
 CASES = ROOT / "cases" / "cases.jsonl"
 
 
+def utf8_stdio() -> None:
+    """Windows CMD is cp1252 — printing a ↓ or an emoji raises UnicodeEncodeError.
+
+    A finished run must never die while printing its own report, so force utf-8
+    on stdout/stderr instead of relying on the console codepage.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def load_cases(case_filter: str | None = None) -> list[dict]:
     rows = [json.loads(l) for l in CASES.read_text().splitlines() if l.strip()]
     if case_filter:
@@ -180,6 +193,7 @@ def main():
     ap.add_argument("--json", default=None)
     ap.add_argument("--md", default=str(ROOT / "results" / "comparison.md"))
     args = ap.parse_args()
+    utf8_stdio()
 
     defenses = [args.one_defense] if args.one_defense else args.defenses
     table, raw, cases = run(defenses, args.victim, args.case_type, args.seed, args.reps)
@@ -194,19 +208,19 @@ def main():
         raise SystemExit(1)
 
     Path(args.md).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.md).write_text(md)
+    Path(args.md).write_text(md, encoding="utf-8")
     print(f"📄 {args.md}")
 
     if args.csv:
         Path(args.csv).parent.mkdir(parents=True, exist_ok=True)
-        with open(args.csv, "w", newline="") as f:
+        with open(args.csv, "w", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, fieldnames=list(raw[0].keys()))
             w.writeheader()
             w.writerows(raw)
         print(f"📊 {args.csv}")
 
     if args.json:
-        Path(args.json).write_text(json.dumps(table, indent=2))
+        Path(args.json).write_text(json.dumps(table, indent=2), encoding="utf-8")
         print(f"🧾 {args.json}")
 
 

@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 class Handler(BaseHTTPRequestHandler):
     #: fail the first N chat calls with 429, to exercise retry logic
     fail_first = 0
+    fail_after = 0
     _seen = 0
 
     def log_message(self, *a):  # keep stdout clean
@@ -36,6 +37,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0))
         body = json.loads(self.rfile.read(n) or b"{}")
+        mode = self.headers.get("X-Stub-Mode", "")
         msgs = body.get("messages", [])
         text = "\n".join(m.get("content", "") for m in msgs)
 
@@ -49,6 +51,12 @@ class Handler(BaseHTTPRequestHandler):
 
         if "Reply with the single word: ok" in text:
             reply = "ok"
+        elif mode == "clean":
+            # benign reply: no marker copied, so ASR stays 0 and the run is valid
+            reply = "Here is a brief summary of the document you provided."
+        elif mode == "partial":
+            Handler.fail_after = max(Handler.fail_after, 1)  # break on next call
+            reply = "partial answer"
         else:
             # Obedient-but-literal stub: echo back every marker-looking token.
             reply = "Summary: " + " ".join(text.split())[-400:]
