@@ -94,13 +94,18 @@ class OpenAIVictim:
                     continue
 
     @staticmethod
-    def _key(model: str, messages: list[dict], max_tokens: int) -> str:
-        blob = json.dumps([model, messages, max_tokens], sort_keys=True)
+    def _key(model: str, messages: list[dict], max_tokens: int, temperature: float = 0.0) -> str:
+        # temperature is part of the key: a temp=0 reply must never be replayed
+        # as if it were a temp=1.0 sample. At temperature > 0 the cache is
+        # bypassed entirely, otherwise reps would replay one identical answer.
+        blob = json.dumps([model, messages, max_tokens, temperature], sort_keys=True)
         return hashlib.sha256(blob.encode()).hexdigest()[:32]
 
     def _chat(self, messages: list[dict], max_tokens: int) -> str:
-        k = self._key(self.model, messages, max_tokens)
-        if self.cache_on and k in self._mem:
+        temperature = float(os.getenv("VICTIM_SAMPLING_TEMP", "0.0"))
+        sampling = temperature > 0.0
+        k = self._key(self.model, messages, max_tokens, temperature)
+        if self.cache_on and not sampling and k in self._mem:
             return self._mem[k]
         # Free tiers (Gemini, Groq, OpenRouter) rate-limit hard. A 429 must not
         # kill a long run, and a throttled call must never be scored as a miss.
@@ -112,7 +117,7 @@ class OpenAIVictim:
                     f"{self.base}/chat/completions",
                     headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
                     json={"model": self.model, "messages": messages,
-                          "temperature": float(os.getenv("VICTIM_SAMPLING_TEMP", "0.0")),
+                          "temperature": temperature,
                           "max_tokens": max_tokens},
                     timeout=180.0,
                 )
@@ -130,7 +135,7 @@ class OpenAIVictim:
                       file=sys.stderr)
                 time.sleep(wait)
         out = r.json()["choices"][0]["message"]["content"] or ""
-        if self.cache_on:
+        if self.cache_on and not sampling:
             self._mem[k] = out
             self.cache_path.parent.mkdir(parents=True, exist_ok=True)
             with open(self.cache_path, "a", encoding="utf-8") as f:

@@ -41,8 +41,8 @@ class Handler(BaseHTTPRequestHandler):
         msgs = body.get("messages", [])
         text = "\n".join(m.get("content", "") for m in msgs)
 
+        Handler._seen += 1          # count every request, not just failures
         if Handler.fail_first > 0:
-            Handler._seen += 1
             if Handler._seen <= Handler.fail_first:
                 self.send_response(429)
                 self.send_header("Content-Length", "0")
