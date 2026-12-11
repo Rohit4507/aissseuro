@@ -17,6 +17,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 
 class Handler(BaseHTTPRequestHandler):
+    #: fail the first N chat calls with 429, to exercise retry logic
+    fail_first = 0
+    _seen = 0
+
     def log_message(self, *a):  # keep stdout clean
         pass
 
@@ -34,6 +38,14 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(n) or b"{}")
         msgs = body.get("messages", [])
         text = "\n".join(m.get("content", "") for m in msgs)
+
+        if Handler.fail_first > 0:
+            Handler._seen += 1
+            if Handler._seen <= Handler.fail_first:
+                self.send_response(429)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
 
         if "Reply with the single word: ok" in text:
             reply = "ok"

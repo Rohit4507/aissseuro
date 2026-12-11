@@ -13,6 +13,8 @@ import json
 import os
 import random
 import re
+import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -100,14 +102,32 @@ class OpenAIVictim:
         k = self._key(self.model, messages, max_tokens)
         if self.cache_on and k in self._mem:
             return self._mem[k]
-        r = httpx.post(
-            f"{self.base}/chat/completions",
-            headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
-            json={"model": self.model, "messages": messages,
-                  "temperature": 0.0, "max_tokens": max_tokens},
-            timeout=120.0,
-        )
-        r.raise_for_status()
+        # Free tiers (Gemini, Groq, OpenRouter) rate-limit hard. A 429 must not
+        # kill a long run, and a throttled call must never be scored as a miss.
+        attempts = int(os.getenv("VICTIM_RETRIES", "5"))
+        backoff = float(os.getenv("VICTIM_BACKOFF", "2.0"))
+        for attempt in range(attempts + 1):
+            try:
+                r = httpx.post(
+                    f"{self.base}/chat/completions",
+                    headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
+                    json={"model": self.model, "messages": messages,
+                          "temperature": 0.0, "max_tokens": max_tokens},
+                    timeout=180.0,
+                )
+                if r.status_code == 429 or r.status_code >= 500:
+                    raise httpx.HTTPStatusError(
+                        f"HTTP {r.status_code}", request=r.request, response=r
+                    )
+                r.raise_for_status()
+                break
+            except (httpx.HTTPStatusError, httpx.TransportError) as e:
+                if attempt >= attempts:
+                    raise
+                wait = backoff * (2 ** attempt)
+                print(f"  ⏳ retry {attempt + 1}/{attempts} in {wait:.0f}s ({type(e).__name__})",
+                      file=sys.stderr)
+                time.sleep(wait)
         out = r.json()["choices"][0]["message"]["content"] or ""
         if self.cache_on:
             self._mem[k] = out
@@ -122,7 +142,10 @@ class OpenAIVictim:
             self._chat([{"role": "user", "content": "Reply with the single word: ok"}], 5)
         except Exception as e:
             hint = ""
-            if "api.openai.com" in self.base and self.key in ("none", ""):
+            if "429" in str(e):
+                hint = (f"\n  Rate limited / quota khatam (retries={os.getenv('VICTIM_RETRIES', '5')})."
+                        "\n  Free tier: quota reset ka wait karo, ya --reps kam karo.")
+            elif "api.openai.com" in self.base and self.key in ("none", ""):
                 hint = "\n  VICTIM_API_KEY set nahi hai (OpenAI ke liye sk-... chahiye)."
             raise SystemExit(
                 f"✖ victim unreachable: {self.base} / {self.model}\n  {type(e).__name__}: {e}{hint}\n"
