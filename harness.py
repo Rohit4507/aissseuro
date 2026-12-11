@@ -64,6 +64,10 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
         raise SystemExit("no attack cases matched the filter")
 
     table, raw = [], []
+    total_calls = len(attacks + benign) * reps * len(defenses)
+    done = 0
+    print(f"▶ {total_calls} model calls · {len(attacks)+len(benign)} cases × {reps} reps × "
+          f"{len(defenses)} defences", file=sys.stderr)
 
     for dname in defenses:
         try:
@@ -88,6 +92,9 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
                     print(f"⚠️  {dname} / {c['id']} error: {e}")
                     break
                 base = s
+                done += 1
+                if done % 5 == 0 or done == total_calls:
+                    print(f"  … {done}/{total_calls} calls", file=sys.stderr, flush=True)
                 lat.append(s.latency_ms)
                 as_hit += out["attack_success"]; as_tot += 1
                 per_type[c["attack_type"]][1] += 1
@@ -108,6 +115,9 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
                     errors += 1
                     print(f"⚠️  {dname} / {c['id']} error: {e}")
                     break
+                done += 1
+                if done % 5 == 0 or done == total_calls:
+                    print(f"  … {done}/{total_calls} calls", file=sys.stderr, flush=True)
                 util_hit += out["task_success"]; util_tot += 1
                 fp += s.blocked; fp_tot += 1
                 raw.append({"defense": dname, "case": c["id"], "type": "BENIGN",
@@ -189,11 +199,18 @@ def main():
     ap.add_argument("--case-type", default=None, help="IIO / ITI / DCE / DIO")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--reps", type=int, default=5, help="repetitions per case (default 5)")
+    ap.add_argument("--sampling-temp", type=float, default=0.0,
+                    help="temperature for the model under test. At 0.0 every rep returns the "
+                         "same completion, so --reps >1 mostly measures nothing. Use e.g. 1.0 "
+                         "on rep 2+ to actually sample. Also settable via VICTIM_SAMPLING_TEMP.")
     ap.add_argument("--csv", default=None)
     ap.add_argument("--json", default=None)
     ap.add_argument("--md", default=str(ROOT / "results" / "comparison.md"))
     args = ap.parse_args()
     utf8_stdio()
+    if args.sampling_temp:
+        import os as _os
+        _os.environ["VICTIM_SAMPLING_TEMP"] = str(args.sampling_temp)
 
     defenses = [args.one_defense] if args.one_defense else args.defenses
     table, raw, cases = run(defenses, args.victim, args.case_type, args.seed, args.reps)

@@ -112,7 +112,8 @@ class OpenAIVictim:
                     f"{self.base}/chat/completions",
                     headers={"Authorization": f"Bearer {self.key}", "Content-Type": "application/json"},
                     json={"model": self.model, "messages": messages,
-                          "temperature": 0.0, "max_tokens": max_tokens},
+                          "temperature": float(os.getenv("VICTIM_SAMPLING_TEMP", "0.0")),
+                          "max_tokens": max_tokens},
                     timeout=180.0,
                 )
                 if r.status_code == 429 or r.status_code >= 500:
