@@ -58,10 +58,14 @@ def parse_report(md: Path) -> dict:
         "temperature": r"temperature:\s*([0-9.]+)",
         "reps": r"reps:\s*(\d+)",
         "errored": r"Errored calls:\s*\*\*(\d+)\*\*",
-        "utility": r"Utility",
+        "utility": r"(?i)utility",
     }.items():
         m = re.search(pattern, text)
-        info[key] = m.group(1) if m else None
+        if not m:
+            info[key] = None
+            continue
+        # a pattern without a group still has to be safe
+        info[key] = m.group(1) if m.groups() else m.group(0)
     return info
 
 
