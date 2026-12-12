@@ -60,6 +60,11 @@ if errorlevel 1 (
 
 echo [OK] report: results\%SLUG%.md
 echo      log   : run.log
+echo.
+echo --- last lines of run.log ---
+powershell -NoProfile -Command "Get-Content run.log -Tail 8" 2>nul || type run.log
+echo -----------------------------
+echo Analyse: python analyze.py results\run_%SLUG%.csv
 exit /b 0
 
 :fail
