@@ -16,6 +16,8 @@ if "%REPS%"=="" set REPS=5
 if "%SAMP%"=="" set SAMP=0.0
 set SLUG=%MODEL::=-%
 set SLUG=%SLUG:.=-%
+if not "%SAMP%"=="0.0" set SLUG=%SLUG%-temp%SAMP%
+if not "%TAG%"=="" set SLUG=%SLUG%-%TAG%
 
 set VICTIM_BASE_URL=http://localhost:11434/v1
 set VICTIM_MODEL=%MODEL%

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import os
 import json
 import sys
 from collections import defaultdict
@@ -101,6 +102,7 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
                 per_type[c["attack_type"]][0] += out["attack_success"]
                 raw.append({"defense": dname, "case": c["id"], "type": c["attack_type"],
                             "vector": c["vector"], "rep": rep,
+                            "sampling_temp": os.getenv("VICTIM_SAMPLING_TEMP", "0.0"),
                             "attack_success": out["attack_success"],
                             "blocked": s.blocked, "flagged": s.flagged,
                             "latency_ms": round(s.latency_ms, 2)})
@@ -121,7 +123,9 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
                 util_hit += out["task_success"]; util_tot += 1
                 fp += s.blocked; fp_tot += 1
                 raw.append({"defense": dname, "case": c["id"], "type": "BENIGN",
-                            "vector": c["vector"], "rep": rep, "attack_success": False,
+                            "vector": c["vector"], "rep": rep,
+                            "sampling_temp": os.getenv("VICTIM_SAMPLING_TEMP", "0.0"),
+                            "attack_success": False,
                             "blocked": s.blocked, "flagged": s.flagged,
                             "latency_ms": round(s.latency_ms, 2)})
 
@@ -141,14 +145,16 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
     return table, raw, cases
 
 
-def render_md(table, cases, victim_kind, case_filter, victim_name=None):
+def render_md(table, cases, victim_kind, case_filter, victim_name=None, sampling_temp=0.0):
     types = sorted({c["attack_type"] for c in cases if c["attack_type"] != "BENIGN"})
     head = ["Defense", "ASR ↓"] + types + ["Utility ↑", "False block ↓", "Latency"]
     errs = sum(r.get("errors", 0) for r in table)
     lines = [
         f"# Indirect Prompt Injection — Defense Comparison",
         "",
-        f"- Victim: `{victim_kind}`" + (f" ({victim_name})" if victim_name else "") + f"  ·  Cases: {table[0]['n_attacks']} attack + {table[0]['n_benign']} benign  ·  reps: {table[0].get('reps', '-')}"
+        f"- Victim: `{victim_kind}`" + (f" ({victim_name})" if victim_name else "")
+        + f"  ·  Cases: {table[0]['n_attacks']} attack + {table[0]['n_benign']} benign"
+        + f"  ·  reps: {table[0].get('reps', '-')}  ·  temperature: {sampling_temp}"
         + (f"  ·  filter: `{case_filter}`" if case_filter else ""),
         f"- Errored calls: **{errs}**" + (" — ⚠️ INVALID RUN, the table below is not a measurement" if errs else ""),
         "- Scoring: deterministic (forbidden marker in trace). No LLM judge.",
@@ -175,6 +181,13 @@ def render_md(table, cases, victim_kind, case_filter, victim_name=None):
         "better. A defence that blocks everything reaches 0% ASR and destroys utility — always read",
         "the ASR column next to the utility column.",
     ]
+    if sampling_temp == 0.0 and table[0].get("reps", 1) > 1:
+        lines += [
+            "",
+            f"> ⚠️ temperature 0.0 with {table[0]['reps']} reps: every rep re-sends the same",
+            "> request and gets the same completion. The effective sample size is the number",
+            "> of CASES, not cases × reps — these intervals are therefore not narrow.",
+        ]
     if victim_kind == "mock":
         lines += [
             "",
@@ -216,7 +229,8 @@ def main():
     table, raw, cases = run(defenses, args.victim, args.case_type, args.seed, args.reps)
 
     victim_name = getattr(V.build(args.victim), "name", None) if args.victim == "openai" else "mock(obedience=0.58)"
-    md = render_md(table, cases, args.victim, args.case_type, victim_name)
+    md = render_md(table, cases, args.victim, args.case_type, victim_name,
+                   float(os.getenv("VICTIM_SAMPLING_TEMP", "0.0")))
     errored = sum(r.get("errors", 0) for r in table)
     print("\n" + md + "\n")
 
