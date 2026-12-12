@@ -23,6 +23,7 @@ from collections import defaultdict
 from itertools import combinations
 from pathlib import Path
 
+ROOT = Path(__file__).parent
 Z = 1.959963985  # 95%
 
 
@@ -126,8 +127,19 @@ def effective_n(rows: list[dict], defence: str) -> tuple[int, int]:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("csv")
+    ap.add_argument("csv", nargs="?")
+    ap.add_argument("--newest", action="store_true",
+                    help="pick the most recently written results/run_*.csv")
     args = ap.parse_args()
+
+    if args.newest or not args.csv:
+        found = sorted((ROOT / "results").glob("run_*.csv"),
+                       key=lambda p: p.stat().st_mtime, reverse=True)
+        if not found:
+            raise SystemExit("no run_*.csv in results/ — run the harness with --csv first")
+        args.csv = str(found[0])
+        print(f"(newest CSV: {found[0].name})")
+
     path = Path(args.csv)
     if not path.exists():
         raise SystemExit(f"no such file: {path}\n(run the harness with --csv first)")
