@@ -2,9 +2,7 @@ name: tests
 
 on:
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -38,6 +36,13 @@ jobs:
 
       - name: Check the report was produced
         run: test -s /tmp/comparison.md
+
+      - name: Analyse a run end to end
+        run: |
+          python harness.py --defenses none monitor_heuristic --reps 2 \
+            --csv /tmp/run.csv --md /tmp/run.md
+          python analyze.py /tmp/run.csv
+          python review.py --md /tmp/run.md --csv /tmp/run.csv
 
       - name: Upload report
         uses: actions/upload-artifact@v4
