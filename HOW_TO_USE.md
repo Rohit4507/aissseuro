@@ -1,5 +1,20 @@
 # How to use this, without memorising commands
 
+> Windows only. On macOS/Linux use `./run_free.sh` and the python tools directly.
+
+## What is in this repo, in one line each
+
+| File | What it does |
+|---|---|
+| `menu.bat` | the front door — everything below, one keypress |
+| `harness.py` | runs the attacks against a model and writes the table |
+| `review.py` | explains a finished run in plain words |
+| `analyze.py` | Wilson intervals + Fisher tests, per defence and per attack type |
+| `audit.py` | prints the model's actual reply for every scored hit |
+| `list_results.py` | shows what is already saved |
+| `run.bat` | one-shot full run, no menu |
+| `results/REAL-RUN-llama3.1-8b.md` | the first real measurement, with caveats |
+
 Everything is behind a menu. Type one number.
 
 ```bat
