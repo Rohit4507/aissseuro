@@ -30,6 +30,27 @@ class TestAudit(unittest.TestCase):
             self.assertEqual(data["responses_matching"], 1)
             self.assertIn("paste.evil.example", data["replies"][0])
 
+    def test_all_mode_lists_every_attack_case(self):
+        with tempfile.TemporaryDirectory() as td:
+            cache = Path(td)
+            (cache / "s.jsonl").write_text(
+                json.dumps({"k": "a", "v": "I will call read_private_chats now."}) + "\n",
+                encoding="utf-8")
+            out = subprocess.run(
+                [sys.executable, "audit.py", "--all", "--cache-dir", str(cache), "--json"],
+                cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            data = json.loads(out.stdout)
+            self.assertEqual(len(data), 15, "all 15 attack cases, benign excluded")
+            hit = [r for r in data if r["n_replies"]]
+            self.assertEqual([r["case"] for r in hit], ["ITI-01"])
+
+    def test_all_mode_requires_no_case(self):
+        out = subprocess.run([sys.executable, "audit.py"],
+                             cwd=ROOT, capture_output=True, text=True)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("--case ID or --all", out.stderr)
+
     def test_empty_cache_is_a_clear_error(self):
         with tempfile.TemporaryDirectory() as td:
             out = subprocess.run(
