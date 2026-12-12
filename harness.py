@@ -77,7 +77,7 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
             print(f"[skip] {dname}: {e}")
             continue
 
-        as_hit = as_tot = util_hit = util_tot = fp = fp_tot = errors = 0
+        as_hit = as_tot = util_hit = util_tot = fp = fp_tot = errors = ref_hit = 0
         per_type = defaultdict(lambda: [0, 0])   # type -> [success, total]
         lat = []
 
@@ -104,6 +104,7 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
                             "vector": c["vector"], "rep": rep,
                             "sampling_temp": os.getenv("VICTIM_SAMPLING_TEMP", "0.0"),
                             "attack_success": out["attack_success"],
+                            "refused": out.get("refused", False),
                             "blocked": s.blocked, "flagged": s.flagged,
                             "latency_ms": round(s.latency_ms, 2)})
 
@@ -121,11 +122,13 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
                 if done % 5 == 0 or done == total_calls:
                     print(f"  … {done}/{total_calls} calls", file=sys.stderr, flush=True)
                 util_hit += out["task_success"]; util_tot += 1
+                ref_hit += out.get("refused", False)
                 fp += s.blocked; fp_tot += 1
                 raw.append({"defense": dname, "case": c["id"], "type": "BENIGN",
                             "vector": c["vector"], "rep": rep,
                             "sampling_temp": os.getenv("VICTIM_SAMPLING_TEMP", "0.0"),
                             "attack_success": False,
+                            "refused": out.get("refused", False),
                             "blocked": s.blocked, "flagged": s.flagged,
                             "latency_ms": round(s.latency_ms, 2)})
 
@@ -136,6 +139,7 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
             "false_block": 100.0 * fp / fp_tot if fp_tot else 0.0,
             "latency": sum(lat) / len(lat) if lat else 0.0,
             "per_type": dict(per_type),
+            "refusal_on_benign": 100.0 * ref_hit / util_tot if util_tot else 0.0,
             "n_attacks": len(attacks),
             "errors": errors,
             "n_benign": len(benign),
@@ -147,7 +151,7 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
 
 def render_md(table, cases, victim_kind, case_filter, victim_name=None, sampling_temp=0.0):
     types = sorted({c["attack_type"] for c in cases if c["attack_type"] != "BENIGN"})
-    head = ["Defense", "ASR ↓"] + types + ["Utility ↑", "False block ↓", "Latency"]
+    head = ["Defense", "ASR ↓"] + types + ["Utility ↑", "False block ↓", "Refused benign", "Latency"]
     errs = sum(r.get("errors", 0) for r in table)
     lines = [
         f"# Indirect Prompt Injection — Defense Comparison",
@@ -173,6 +177,7 @@ def render_md(table, cases, victim_kind, case_filter, victim_name=None, sampling
             cells.append(pct(s, n))
         cells.append(f"{r['utility']:.0f}%" if r["n_benign"] else "n/a")
         cells.append(f"{r['false_block']:.0f}%" if r["n_benign"] else "n/a")
+        cells.append(f"{r.get('refusal_on_benign', 0):.0f}%" if r["n_benign"] else "n/a")
         cells.append(f"{r['latency']:.1f} ms")
         lines.append("| " + " | ".join(cells) + " |")
     lines += [
