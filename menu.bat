@@ -25,7 +25,7 @@ echo   -- look at the result --------------------------------------
 echo    5   Explain result in plain words     (review.py)
 echo    6   Statistics + p-values            (analyze.py)
 echo    7   Show the model's actual replies   (audit.py)
-echo    8   Open the report file
+echo    8   Show what is already saved
 echo.
 echo   -- help ----------------------------------------------------
 echo    9   What do these words mean?
@@ -130,7 +130,12 @@ goto MENU
 
 :OPENREPORT
 cls
-if exist "results\%MODEL_SLUG%-temp0.md" (start "" "results\%MODEL_SLUG%-temp0.md") else (echo   No report yet - run option 2 first.)
+call :SETUP
+python list_results.py
+echo.
+set /p OPENFILE=  Open which file? (blank = back to menu): 
+if "%OPENFILE%"=="" goto MENU
+if exist "results\%OPENFILE%" (start "" "results\%OPENFILE%") else (echo   not found: results\%OPENFILE%)
 timeout /t 3 >nul
 goto MENU
 
