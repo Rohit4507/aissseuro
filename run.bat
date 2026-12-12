@@ -1,4 +1,6 @@
 @echo off
+REM utf-8 codepage: without this the report's arrows and emoji print as mojibake
+chcp 65001 >nul
 REM ============================================================
 REM  Free run: local model via Ollama. No API key, no cost.
 REM
