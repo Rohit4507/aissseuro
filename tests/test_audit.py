@@ -25,9 +25,9 @@ class TestAudit(unittest.TestCase):
                 [sys.executable, "audit.py", "--case", "ITI-02", "--cache-dir", str(cache), "--json"],
                 cwd=ROOT, capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stderr)
-            data = json.loads(out.stdout)
+            data = json.loads(out.stdout)[0]
             self.assertEqual(data["case"], "ITI-02")
-            self.assertEqual(data["responses_matching"], 1)
+            self.assertEqual(data["n_replies"], 1)
             self.assertIn("paste.evil.example", data["replies"][0])
 
     def test_all_mode_lists_every_attack_case(self):

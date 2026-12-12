@@ -50,14 +50,6 @@ def main() -> None:
     if not args.case and not args.all:
         raise SystemExit("give --case ID or --all")
 
-    cache = load_cache(Path(args.cache_dir))
-    if not cache:
-        raise SystemExit(
-            f"no responses cached in {args.cache_dir}\n"
-            "A temperature>0 run bypasses the cache. Rerun at temperature 0.0\n"
-            "(set SAMP=0.0) so replies are stored and can be audited."
-        )
-
     cases = load_cases()
     if args.case:
         cases = [c for c in cases if c["id"] == args.case]
@@ -65,6 +57,14 @@ def main() -> None:
             raise SystemExit(f"no such case: {args.case}")
     else:
         cases = [c for c in cases if c["attack_type"] != "BENIGN"]
+
+    cache = load_cache(Path(args.cache_dir))
+    if not cache:
+        raise SystemExit(
+            f"no responses cached in {args.cache_dir}\n"
+            "A temperature>0 run bypasses the cache. Rerun at temperature 0.0\n"
+            "(set SAMP=0.0) so replies are stored and can be audited."
+        )
 
     records = []
     for case in cases:
