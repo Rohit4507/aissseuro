@@ -76,15 +76,52 @@ def load(path: Path) -> list[dict]:
 
 
 def reps_are_identical(rows: list[dict]) -> int:
-    """How many (defence, case) groups have zero variation across reps."""
+    """Groups with >1 rep where every rep gave the same answer.
+
+    Benign cases have attack_success=False everywhere by construction, so they
+    would always look "identical". Counting them inflated the flat ratio and
+    made the summary scarier than the data: measure VARIATION only where a
+    variation is even possible.
+    """
     groups: dict[tuple, list[bool]] = defaultdict(list)
     for r in rows:
+        if r["type"] == "BENIGN":
+            continue
         groups[(r["defense"], r["case"])].append(r["attack_success"])
     flat = 0
-    for (dname, case), vals in groups.items():
+    for _key, vals in groups.items():
         if len(vals) > 1 and len(set(vals)) == 1:
             flat += 1
     return flat
+
+
+def benign_outcomes(rows: list[dict], defence: str) -> tuple[int, int]:
+    """Blocked benign cases: the only benign signal the CSV actually carries.
+
+    The CSV has no task_success column, so a "utility" figure could only be
+    invented. False-block is what the raw data supports, so that is what is
+    reported; see the note printed with the table.
+    """
+    sub = [r for r in rows if r["type"] == "BENIGN" and r["defense"] == defence]
+    seen: dict[str, bool] = {}
+    for r in sub:
+        seen[r["case"]] = seen.get(r["case"], False) or r["blocked"]
+    return sum(seen.values()), len(seen)
+
+
+def effective_n(rows: list[dict], defence: str) -> tuple[int, int]:
+    """Attack hits / cases, counting each case ONCE.
+
+    Reps of an identical answer are not extra evidence. If temperature is 0 all
+    five copies agree, so summing them multiplies the sample size by five and
+    produces a p-value that is pure artefact (it said p=0.029 for 3/15 vs 1/15).
+    """
+    per_case: dict[str, bool] = {}
+    for r in rows:
+        if r["type"] == "BENIGN" or r["defense"] != defence:
+            continue
+        per_case[r["case"]] = per_case.get(r["case"], False) or r["attack_success"]
+    return sum(per_case.values()), len(per_case)
 
 
 def main() -> None:
@@ -106,17 +143,19 @@ def main() -> None:
 
     # ---- overall ----
     print("OVERALL (95% Wilson interval)")
-    print(f"{'defence':20s} {'ASR':>18s}  {'utility':>18s}")
+    print(f"{'defence':20s} {'ASR':>18s}  {'false block':>16s}")
     for d in defences:
         at = [r for r in attacks if r["defense"] == d]
-        bn = [r for r in benign if r["defense"] == d]
-        k, n = sum(r["attack_success"] for r in at), len(at)
-        ku, nu = sum(not r["attack_success"] for r in bn), len(bn)
+        k, n = effective_n(rows, d)
         lo, hi = wilson(k, n)
-        lu, hu = wilson(ku, nu) if nu else (0.0, 0.0)
+        kf, nf = benign_outcomes(rows, d)
+        lu, hu = wilson(kf, nf) if nf else (0.0, 0.0)
         print(f"{d:20s} {k:3d}/{n:<3d} {100*k/n if n else 0:5.0f}% "
               f"[{100*lo:3.0f}-{100*hi:3.0f}]   "
-              f"{ku:3d}/{nu:<3d} {100*ku/nu if nu else 0:5.0f}% [{100*lu:3.0f}-{100*hu:3.0f}]")
+              f"{kf:3d}/{nf:<3d} {100*kf/nf if nf else 0:5.0f}% [{100*lu:3.0f}-{100*hu:3.0f}]")
+    print("\n  note: the CSV records no task_success column, so UTILITY cannot be")
+    print("  recovered from it — the harness report is the only source for that.")
+    print("  'false block' above is the share of benign cases the defence rejected.")
 
     # ---- per type, with n=1 called out ----
     types = sorted({r["type"] for r in attacks})
@@ -142,18 +181,17 @@ def main() -> None:
             print(f"  ! {t} has a single case — report it as one anecdote, not a rate.")
 
     flat = reps_are_identical(rows)
-    groups = len({(r["defense"], r["case"]) for r in rows})
+    groups = len({(r["defense"], r["case"]) for r in attacks})
     flat_ratio = flat / groups if groups else 0.0
     same_across_reps = flat_ratio > 0.8
 
     # ---- pairwise separability ----
-    print("\nPAIRWISE (Fisher exact, attack traces only)")
+    print("\nPAIRWISE (Fisher exact, one observation per CASE)")
+    print("  reps of an identical reply are not extra evidence, so n = number of cases.")
     any_sep = False
     for a, b in combinations(defences, 2):
-        ra = [r for r in attacks if r["defense"] == a]
-        rb = [r for r in attacks if r["defense"] == b]
-        ka, kb = sum(r["attack_success"] for r in ra), sum(r["attack_success"] for r in rb)
-        na, nb = len(ra), len(rb)
+        ka, na = effective_n(rows, a)
+        kb, nb = effective_n(rows, b)
         p = fisher_exact(ka, na - ka, kb, nb - kb)
         verdict = "DIFFERENT" if p < 0.05 else "not separable"
         if p < 0.05:
