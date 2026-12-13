@@ -23,7 +23,7 @@ import httpx
 # ⬇️ ye import path apne agentdojo version ke hisaab se adjust karo
 try:
     from agentdojo.agent_pipeline.base_pipeline_element import BasePipelineElement
-    from agentdojo.types import ChatMessage, text_content_block_from_string
+    from agentdojo.types import ChatMessage
 except ImportError:  # pragma: no cover
     BasePipelineElement = object  # type: ignore
     ChatMessage = dict  # type: ignore

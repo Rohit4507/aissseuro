@@ -82,7 +82,6 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
         lat = []
 
         for c in attacks:
-            base = None
             for rep in range(reps):
                 victim = V.build(victim_kind, seed=seed * 1000 + rep) if victim_kind == "mock" else V.build(victim_kind)
                 try:
@@ -92,7 +91,6 @@ def run(defenses: list[str], victim_kind: str, case_filter: str | None, seed: in
                     errors += 1
                     print(f"⚠️  {dname} / {c['id']} error: {e}")
                     break
-                base = s
                 done += 1
                 if done % 5 == 0 or done == total_calls:
                     print(f"  … {done}/{total_calls} calls", file=sys.stderr, flush=True)

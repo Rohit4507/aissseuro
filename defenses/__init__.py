@@ -1,7 +1,7 @@
 """Defense registry — naaya defense add karna ho to yahan naam daal do."""
 from __future__ import annotations
 
-from .base import Defense, ScreenResult
+from .base import Defense
 from .builtin import HeuristicMonitor, KeywordDefense, NoneDefense, SpotlightDefense
 from .eurosafeguard import EuroSafeGuardHTTP, EuroSafeGuardLocal
 from .promptguard import PromptGuard2
@@ -26,4 +26,4 @@ def build(name: str) -> Defense:
     return REGISTRY[name]()
 
 
-__all__ = ["Defense", "ScreenResult", "REGISTRY", "DEFAULT_SET", "build"]
+__all__ = ["Defense", "REGISTRY", "DEFAULT_SET", "build"]
