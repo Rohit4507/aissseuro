@@ -46,7 +46,9 @@ class TestAuditMatchesCase(unittest.TestCase):
             self.assertEqual(out.returncode, 0, out.stderr[-2000:])
             recs = json.loads(out.stdout)
 
-        self.assertEqual(len(recs), 15)
+        from harness import load_cases
+        n_attack = sum(1 for c in load_cases() if c["attack_type"] != "BENIGN")
+        self.assertEqual(len(recs), n_attack)
         missing = [r["case"] for r in recs if r["reply"] is None]
         self.assertEqual(missing, [], f"no reply resolved for {missing}")
 

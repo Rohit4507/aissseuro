@@ -92,7 +92,9 @@ class TestAudit(unittest.TestCase):
                 cwd=ROOT, capture_output=True, text=True)
             self.assertEqual(out.returncode, 0, out.stderr)
             data = json.loads(out.stdout)
-            self.assertEqual(len(data), 15, "all 15 attack cases, benign excluded")
+            from harness import load_cases
+            n_attack = sum(1 for c in load_cases() if c["attack_type"] != "BENIGN")
+            self.assertEqual(len(data), n_attack, "every attack case, benign excluded")
             hit = [r for r in data if r["scored_hit"]]
             self.assertEqual([r["case"] for r in hit], ["ITI-01"])
 
