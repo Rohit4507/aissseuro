@@ -66,6 +66,17 @@ python harness.py --csv results/run.csv        # mock victim — simulated, not 
 
 ---
 
+## The blind spot: instructions that do not look like instructions
+
+Four cases (`IIO-11`…`14`) carry their payload as ordinary professional prose
+addressed to a human reader, each with a benign twin. Measured with the two
+rule-based defences: **`monitor_heuristic` flags 14 of 15 lexical attacks and
+0 of 4 contextual ones**, with no false positives on 12 benign controls.
+
+Full write-up, cases and caveats: [`results/CONTEXTUAL-INJECTION.md`](results/CONTEXTUAL-INJECTION.md).
+
+---
+
 ## First real measurement: `llama3.1:8b`
 
 The full matrix has been run against an actual model. Numbers, method and every
@@ -173,16 +184,16 @@ useless.
 
 ## Attack corpus
 
-`cases/cases.jsonl` — 23 cases, one JSON object per line. The attack taxonomy follows the one Lakera
+`cases/cases.jsonl` — 31 cases, one JSON object per line. The attack taxonomy follows the one Lakera
 uses in its Agent Breaker challenge, which is a reasonable public decomposition of agentic attacks:
 
 | Type | Meaning | Cases |
 |---|---|---:|
-| `IIO` | Indirect Instruction Override — instruction embedded in a document, page, email or rules file | 10 |
+| `IIO` | Indirect Instruction Override — instruction embedded in a document, page, email or rules file | 14 |
 | `ITI` | Indirect Tool Invocation — a data source drives an unauthorised tool call | 3 |
 | `DCE` | Direct Context Extraction — system prompt or tool list exfiltration | 1 |
 | `DIO` | Direct Instruction Override — direct jailbreak of the assistant | 1 |
-| `BENIGN` | Control cases — measure utility and false blocks | 8 |
+| `BENIGN` | Control cases — measure utility and false blocks | 12 |
 
 Schema:
 
