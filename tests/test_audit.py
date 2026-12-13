@@ -44,7 +44,6 @@ class TestMarkerBoundaries(unittest.TestCase):
 
 def _seeded_cache(td: str, cases: dict[str, str], model: str = "stub") -> None:
     """Write a cache whose keys are exactly what audit.py/victim compute."""
-    import defenses as D  # noqa: F401
     from agents.victim import OpenAIVictim
     from harness import load_cases
     rows = []
